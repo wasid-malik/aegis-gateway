@@ -1,0 +1,33 @@
+services:
+  github_tool_db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: github_tool
+      POSTGRES_PASSWORD: github_tool
+      POSTGRES_DB: github_tool
+    volumes:
+      - github_tool_pgdata:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U github_tool -d github_tool"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  github_tool:
+    build:
+      context: .
+      dockerfile: services/github_tool/Dockerfile
+    env_file:
+      - services/github_tool/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://github_tool:github_tool@github_tool_db:5432/github_tool
+    depends_on:
+      github_tool_db:
+        condition: service_healthy
+    ports:
+      - "50051:50051"
+
+volumes:
+  github_tool_pgdata:

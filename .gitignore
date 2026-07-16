@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# uv
+.python-version
+
+# Generated gRPC stubs — regenerated via scripts/gen_proto.sh or at Docker build time
+**/generated/
+
+# Environment / secrets
+.env
+*.env
+!*.env.example
+
+# Postgres data (if ever bind-mounted instead of a named volume)
+pgdata/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Test artifacts
+.pytest_cache/
+.coverage
+htmlcov/

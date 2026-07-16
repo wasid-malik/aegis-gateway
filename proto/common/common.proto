@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+// Shared message types reused across every Aegis Gateway service contract.
+//
+// Versioning convention for ALL protos in this repo (not just this file):
+// fields are only ever added, never removed or renumbered, within a given
+// `vN` package. A breaking change (removing/renumbering a field, changing a
+// field's type, changing RPC semantics) requires introducing a new `vN+1`
+// package alongside the old one — never editing a `vN` contract in place —
+// so that a service upgrade never breaks an already-deployed caller.
+package aegis.common.v1;
+
+// Carried on every RPC request across every service so a single request can
+// be traced end-to-end (see BRD FR9) once distributed tracing (Phase 6) is
+// wired up, and so ToolCallLog/TaskExecution rows can be joined back to the
+// task that triggered them once the Orchestrator (Phase 3) exists.
+message RequestMetadata {
+  // Propagated unchanged across every service a request touches.
+  string correlation_id = 1;
+  // Set by the Orchestrator once it exists. Empty when a tool service is
+  // called standalone (e.g. during Phase 1 development, before Phase 3).
+  string task_id = 2;
+}
