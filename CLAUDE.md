@@ -4,12 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-This repository is currently empty — no code has been written yet. The only artifact is the
-Business Requirements Document (BRD) this file is derived from
-(`~/Downloads/MCP-Gateway-Multi-Agent-Orchestration-BRD_1.md`). This CLAUDE.md exists to capture
-the intended architecture and constraints *before* implementation starts, so the first services
-built are consistent with the overall design. Update this file as real code, build tooling, and
-tests land — replace the "Commands" section below with actual verified commands as soon as they exist.
+Phase 1 (MCP Tool Services) is in progress. `services/github_tool` and `services/sql_tool` are
+built, tested, and verified end-to-end via Docker Compose — the former is the reference
+implementation every tool service's shape follows (see "Repository layout & conventions" below);
+the latter additionally demonstrates defense-in-depth for a tool that executes arbitrary
+caller-supplied input (app-level `sqlparse` validation + a separate least-privilege Postgres role,
+`sql_tool_readonly`, that only has `SELECT` granted — verified live that Postgres itself refuses a
+`DELETE` from that role even bypassing app validation). Still to build in Phase 1: web search and
+Slack tool services. Phases 2-7 are not started.
 
 ## What this project is
 
@@ -137,9 +139,61 @@ checklist item can be explained from memory, not just implemented.
 | Trace validation | Jaeger UI | End-to-end correlation ID propagation |
 | Dual-broker fault test | Manual (kill RabbitMQ or Kafka independently) | Task dispatch and event publishing fail independently — a Kafka outage must not block task processing, and a RabbitMQ outage must not silently drop completion events already in flight |
 
+## Repository layout & conventions
+
+```
+proto/                   # shared .proto contracts (source of truth)
+scripts/gen_proto.sh      # regenerates gRPC stubs into each service's src/<name>/generated/ (gitignored, never committed)
+services/<name>/          # one MCP tool service, uv-managed, own pyproject.toml/uv.lock/Dockerfile
+docker-compose.yml        # root-level; build context is the repo root so services can COPY proto/
+```
+
+Established by `services/github_tool` — replicate this shape for every new MCP tool service rather
+than re-deriving it:
+
+- `uv init --package` per service; deps via `uv add` (grpcio, grpcio-tools, grpcio-status,
+  sqlalchemy[asyncio], asyncpg, aiosqlite, alembic, httpx, pydantic-settings; dev: pytest,
+  pytest-asyncio, respx).
+- `src/<name>/__init__.py` inserts `generated/` onto `sys.path` — required because protoc's
+  generated code does `from common import common_pb2` (a top-level import), so `generated/` itself
+  must be importable, not `<name>.generated`.
+- Layered internal structure: `config.py` (env-driven settings) → `db.py` (async engine/session
+  factory) → `models.py` (this service's own Postgres schema, e.g. `ToolCallLog`) →
+  `exceptions.py` (typed error hierarchy, gRPC-agnostic) → `<name>_client.py` (the only code that
+  talks to the external dependency) → `service.py` (the gRPC servicer: validation, orchestration,
+  structured errors, logging every call) → `server.py` (composition root, wires it all together).
+- `grpc.aio.ServicerContext` has no `abort_with_status` (only the sync API does) — rich
+  `google.rpc.Status` + `ErrorInfo` errors require manually building the `Status` proto and passing
+  it as `trailing_metadata=(("grpc-status-details-bin", serialized),)` to `context.abort()`. Copy
+  `service.py`'s `_abort()` helper as-is rather than re-deriving this.
+- Alembic migrations: use `server_default=func.now()`, not `sa.text('(CURRENT_TIMESTAMP)')` — the
+  latter is SQLite-specific DDL text that autogenerate silently captures if the migration is
+  generated against a SQLite DB; it breaks on Postgres.
+- Tests require no Docker: mock the external dependency (`respx` for HTTP), use an in-memory
+  SQLite engine with `poolclass=StaticPool` (required — without it, every new connection sees an
+  empty DB) instead of Postgres. `asyncio_mode = "auto"` is set in each service's `pyproject.toml`.
+- Docker build context is the **repo root**, not the service directory, specifically so each
+  service's Dockerfile can `COPY proto/` and regenerate stubs at build time the same way
+  `scripts/gen_proto.sh` does locally.
+
 ## Commands
 
-No build, lint, or test tooling exists yet. Once services are scaffolded, replace this section with
-verified commands (e.g., how to run `docker compose up`, run a single service's tests, regenerate
-gRPC stubs from `.proto` files, run Locust load tests). Do not guess at commands — confirm they work
-before documenting them here.
+All commands below run from `services/<name>/` unless noted, using that service's own uv-managed venv.
+
+- Install deps / sync venv: `uv sync`
+- Run tests (no Docker needed): `uv run pytest` (`-v` for verbose, `-k <name>` to filter)
+- Regenerate gRPC stubs from `proto/` (run from repo root): `./scripts/gen_proto.sh <service_name>`
+  (e.g. `./scripts/gen_proto.sh github_tool`) — never hand-edit or commit `generated/`
+- Create a new Alembic migration: `uv run alembic revision --autogenerate -m "<message>"` — check
+  the generated `server_default`/type mapping before committing (see conventions above)
+- Apply migrations directly: `uv run alembic upgrade head` (the container's `entrypoint.sh` already
+  does this automatically on startup)
+- Run the full stack (from repo root): `docker compose up --build`
+- Run one service's stack: `docker compose up --build <service_name> <service_name>_db`
+- Tail a service's logs: `docker compose logs <service_name> --tail 40`
+- Query a service's own Postgres: `docker compose exec <service_name>_db psql -U <service_name> -d <service_name>`
+
+Each service needs its own `.env` (copy from `.env.example`) with real credentials for its external
+dependency before `docker compose up` will work end-to-end — check that service's `.env.example`
+for which vars are required. Load testing (Locust) isn't set up yet — add real commands here once
+it is.

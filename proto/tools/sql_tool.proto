@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package aegis.tools.sql.v1;
+
+import "common/common.proto";
+import "google/protobuf/struct.proto";
+
+// See proto/common/common.proto for this repo's contract versioning
+// convention.
+service SqlToolService {
+  rpc ExecuteQuery(ExecuteQueryRequest) returns (ExecuteQueryResponse);
+}
+
+message ExecuteQueryRequest {
+  aegis.common.v1.RequestMetadata metadata = 1;
+  string query = 2;
+  // Defaults to 50 if unset (0). Server-side capped at 200.
+  int32 max_rows = 3;
+}
+
+message ExecuteQueryResponse {
+  repeated string column_names = 1;
+  // Each row is a Struct (a JSON-object-like map) rather than a fixed proto
+  // message, because query results are dynamically shaped — the columns
+  // depend entirely on the caller's query, unlike GithubToolService's fixed
+  // Repository/GetIssueResponse shapes.
+  repeated google.protobuf.Struct rows = 2;
+  // True if more than max_rows matched and results were truncated.
+  bool truncated = 3;
+}

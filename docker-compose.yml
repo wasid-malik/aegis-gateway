@@ -29,5 +29,41 @@ services:
     ports:
       - "50051:50051"
 
+  sql_tool_db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sql_tool
+      POSTGRES_PASSWORD: sql_tool
+      POSTGRES_DB: sql_tool
+    volumes:
+      - sql_tool_pgdata:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sql_tool -d sql_tool"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  sql_tool:
+    build:
+      context: .
+      dockerfile: services/sql_tool/Dockerfile
+    env_file:
+      - services/sql_tool/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://sql_tool:sql_tool@sql_tool_db:5432/sql_tool
+      # Local dev-only credential (same posture as github_tool_db's fixed
+      # password above — this never leaves the Docker network) — must match
+      # SQL_TOOL_READONLY_PASSWORD in services/sql_tool/.env, which the
+      # migration uses to CREATE ROLE with this same password.
+      READONLY_DATABASE_URL: postgresql+asyncpg://sql_tool_readonly:sql-tool-readonly-dev-password@sql_tool_db:5432/sql_tool
+    depends_on:
+      sql_tool_db:
+        condition: service_healthy
+    ports:
+      - "50052:50052"
+
 volumes:
   github_tool_pgdata:
+  sql_tool_pgdata:

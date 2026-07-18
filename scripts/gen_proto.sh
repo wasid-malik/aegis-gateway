@@ -11,7 +11,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROTO_ROOT="$REPO_ROOT/proto"
 
-ALL_SERVICES=(github_tool)
+ALL_SERVICES=(github_tool sql_tool)
 SERVICES=("${@:-${ALL_SERVICES[@]}}")
 
 for service in "${SERVICES[@]}"; do

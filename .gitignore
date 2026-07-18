@@ -22,6 +22,7 @@ pgdata/
 .DS_Store
 .idea/
 .vscode/
+.claude/
 
 # Test artifacts
 .pytest_cache/
