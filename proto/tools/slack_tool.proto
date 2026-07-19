@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package aegis.tools.slack.v1;
+
+import "common/common.proto";
+
+// See proto/common/common.proto for this repo's contract versioning
+// convention.
+service SlackToolService {
+  rpc PostMessage(PostMessageRequest) returns (PostMessageResponse);
+}
+
+message PostMessageRequest {
+  aegis.common.v1.RequestMetadata metadata = 1;
+  string channel = 2;
+  string text = 3;
+  // Caller-supplied, e.g. a UUID. Required — only the caller can know
+  // whether two requests represent the same logical action (a retry) or two
+  // genuinely different ones. Retrying with the same key is guaranteed to
+  // never post the message twice.
+  string idempotency_key = 4;
+}
+
+message PostMessageResponse {
+  string channel = 1;
+  // Slack's message timestamp, which doubles as its message ID.
+  string ts = 2;
+  // True if this call was a dedup hit — no new message was posted, this is
+  // the cached result of the original request that used this idempotency_key.
+  bool deduplicated = 3;
+}

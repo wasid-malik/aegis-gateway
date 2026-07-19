@@ -64,6 +64,68 @@ services:
     ports:
       - "50052:50052"
 
+  search_tool_db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: search_tool
+      POSTGRES_PASSWORD: search_tool
+      POSTGRES_DB: search_tool
+    volumes:
+      - search_tool_pgdata:/var/lib/postgresql/data
+    ports:
+      - "5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U search_tool -d search_tool"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  search_tool:
+    build:
+      context: .
+      dockerfile: services/search_tool/Dockerfile
+    env_file:
+      - services/search_tool/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://search_tool:search_tool@search_tool_db:5432/search_tool
+    depends_on:
+      search_tool_db:
+        condition: service_healthy
+    ports:
+      - "50053:50053"
+
+  slack_tool_db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: slack_tool
+      POSTGRES_PASSWORD: slack_tool
+      POSTGRES_DB: slack_tool
+    volumes:
+      - slack_tool_pgdata:/var/lib/postgresql/data
+    ports:
+      - "5436:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U slack_tool -d slack_tool"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  slack_tool:
+    build:
+      context: .
+      dockerfile: services/slack_tool/Dockerfile
+    env_file:
+      - services/slack_tool/.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://slack_tool:slack_tool@slack_tool_db:5432/slack_tool
+    depends_on:
+      slack_tool_db:
+        condition: service_healthy
+    ports:
+      - "50054:50054"
+
 volumes:
   github_tool_pgdata:
   sql_tool_pgdata:
+  search_tool_pgdata:
+  slack_tool_pgdata:

@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package aegis.tools.search.v1;
+
+import "common/common.proto";
+
+// See proto/common/common.proto for this repo's contract versioning
+// convention.
+service SearchToolService {
+  rpc SearchWeb(SearchWebRequest) returns (SearchWebResponse);
+}
+
+message SearchWebRequest {
+  aegis.common.v1.RequestMetadata metadata = 1;
+  string query = 2;
+  // Defaults to 5 if unset (0). Rejected above 20 — the upstream provider's
+  // own hard ceiling on result count (it has no pagination to page past it).
+  int32 max_results = 3;
+}
+
+message SearchResult {
+  string title = 1;
+  string url = 2;
+  string snippet = 3;
+  double score = 4;
+}
+
+message SearchWebResponse {
+  repeated SearchResult results = 1;
+}

@@ -4,14 +4,28 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Phase 1 (MCP Tool Services) is in progress. `services/github_tool` and `services/sql_tool` are
-built, tested, and verified end-to-end via Docker Compose — the former is the reference
-implementation every tool service's shape follows (see "Repository layout & conventions" below);
-the latter additionally demonstrates defense-in-depth for a tool that executes arbitrary
-caller-supplied input (app-level `sqlparse` validation + a separate least-privilege Postgres role,
-`sql_tool_readonly`, that only has `SELECT` granted — verified live that Postgres itself refuses a
-`DELETE` from that role even bypassing app validation). Still to build in Phase 1: web search and
-Slack tool services. Phases 2-7 are not started.
+**Phase 1 (MCP Tool Services) is complete** — all 4 tool services built, tested, and verified
+end-to-end via Docker Compose:
+- `services/github_tool` — the reference implementation every tool service's shape follows (see
+  "Repository layout & conventions" below).
+- `services/sql_tool` — demonstrates defense-in-depth for a tool that executes arbitrary
+  caller-supplied input (app-level `sqlparse` validation + a separate least-privilege Postgres
+  role, `sql_tool_readonly`, that only has `SELECT` granted — verified live that Postgres itself
+  refuses a `DELETE` from that role even bypassing app validation).
+- `services/search_tool` — demonstrates distinguishing upstream rate-limiting from generic upstream
+  failure: HTTP 429 from the Tavily search API maps to `grpc.StatusCode.RESOURCE_EXHAUSTED` (not
+  `UNAVAILABLE`), with a `google.rpc.RetryInfo` detail alongside the `ErrorInfo` pattern every tool
+  uses.
+- `services/slack_tool` — the only side-effecting (write) tool; demonstrates a race-safe
+  idempotency mechanism (`idempotency_record` table, keyed by a caller-supplied
+  `idempotency_key`, claimed via a DB unique-constraint INSERT) so a retried `PostMessage` call
+  never double-posts. Verified live: retrying with the same key returns the identical Slack
+  message `ts` with `deduplicated=true` and no second message is posted; a genuine failure
+  correctly releases its claim so the same key is safely retryable afterward (confirmed via the
+  real `tool_call_log`/`idempotency_record` rows after a real `missing_scope` failure during
+  setup, not just in mocked tests).
+
+Phases 2-7 are not started.
 
 ## What this project is
 
